@@ -51,6 +51,11 @@ let studyQueue = [];
 let studyIndex = 0;
 let meaningVisible = false;
 let toastTimer;
+let tokenizerPromise = null;
+let photoImage = null;
+let photoRotation = 0;
+let cropRect = { x: .05, y: .05, width: .9, height: .9 };
+let activeCropHandle = "";
 
 function loadJson(key, fallback) {
   try {
@@ -115,6 +120,56 @@ function allWords() {
 
 function priorityLabel(priority) {
   return { 3: "最优先", 2: "重点", 1: "普通" }[priority] || "普通";
+}
+
+function katakanaToHiragana(value = "") {
+  return value.replace(/[\u30a1-\u30f6]/g, char =>
+    String.fromCharCode(char.charCodeAt(0) - 0x60)
+  ).replace(/・/g, "");
+}
+
+function getTokenizer() {
+  if (tokenizerPromise) return tokenizerPromise;
+  tokenizerPromise = new Promise((resolve, reject) => {
+    if (!window.kuromoji) return reject(new Error("日语词典组件未加载"));
+    window.kuromoji.builder({
+      dicPath: "https://cdn.jsdelivr.net/npm/kuromoji@0.1.2/dict/"
+    }).build((error, tokenizer) => error ? reject(error) : resolve(tokenizer));
+  });
+  return tokenizerPromise;
+}
+
+async function generateReading(text) {
+  const value = String(text || "").trim();
+  if (!value) return "";
+  const confirmed = sharedWords.find(word =>
+    word.japanese === value && String(word.reading || "").trim()
+  );
+  if (confirmed) return confirmed.reading.trim();
+  if (!/[\u3400-\u9fff]/.test(value)) return katakanaToHiragana(value);
+  const tokenizer = await getTokenizer();
+  return tokenizer.tokenize(value).map(token =>
+    katakanaToHiragana(token.reading || token.pronunciation || token.surface_form)
+  ).join("").replace(/\s+/g, "");
+}
+
+async function suggestReadingForForm() {
+  const japanese = $("#japaneseInput").value.trim();
+  if (!japanese) return showToast("请先填写日语单词");
+  const button = $("#suggestReading");
+  button.disabled = true;
+  button.textContent = "生成中…";
+  try {
+    const reading = await generateReading(japanese);
+    $("#readingInput").value = reading;
+    showToast("已生成读法，请确认是否正确");
+  } catch (error) {
+    console.error(error);
+    showToast("读法词典加载失败，请联网后重试");
+  } finally {
+    button.disabled = false;
+    button.textContent = "自动生成";
+  }
 }
 
 function escapeHtml(value = "") {
@@ -273,9 +328,18 @@ async function submitWord(event) {
   event.preventDefault();
   if (!isAdmin) return;
   const id = $("#wordId").value;
+  let reading = $("#readingInput").value.trim();
+  if (!reading && $("#japaneseInput").value.trim()) {
+    try {
+      reading = await generateReading($("#japaneseInput").value.trim());
+      $("#readingInput").value = reading;
+    } catch {
+      showToast("读法未能自动生成，请稍后手动补充");
+    }
+  }
   const payload = {
     japanese: $("#japaneseInput").value.trim(),
-    reading: $("#readingInput").value.trim(),
+    reading,
     meaning: $("#meaningInput").value.trim(),
     defaultPriority: Number($('input[name="priority"]:checked').value),
     updatedAt: Date.now()
@@ -374,20 +438,22 @@ function openScan() {
   $("#scanDialog").showModal();
 }
 
-function resultRow(japanese = "", meaning = "") {
+function resultRow(japanese = "", meaning = "", reading = "") {
   return `<div class="result-row">
     <input class="result-japanese" value="${escapeHtml(japanese)}" placeholder="日语">
+    <input class="result-reading" value="${escapeHtml(reading)}" placeholder="自动读法">
     <input class="result-meaning" value="${escapeHtml(meaning)}" placeholder="中文">
     <button class="remove-row" type="button" aria-label="删除此行">×</button>
   </div>`;
 }
 
-function setResultRows(rows) {
-  $("#resultTable").innerHTML = rows.map(row => resultRow(row.japanese, row.meaning)).join("");
+async function setResultRows(rows) {
+  $("#resultTable").innerHTML = rows.map(row => resultRow(row.japanese, row.meaning, row.reading || "")).join("");
   $("#resultCount").textContent = rows.length;
   $("#scanUpload").classList.add("hidden");
   $("#scanProcessing").classList.add("hidden");
   $("#scanResults").classList.remove("hidden");
+  await fillMissingReadings();
 }
 
 function updateResultCount() {
@@ -410,11 +476,31 @@ async function recognizePhoto(file) {
       }
     });
     const rows = parseOcrText(result.data.text);
-    setResultRows(rows.length ? rows : [{ japanese: "", meaning: "" }]);
+    await setResultRows(rows.length ? rows : [{ japanese: "", meaning: "", reading: "" }]);
   } catch {
     $("#scanProcessing").classList.add("hidden");
     $("#scanUpload").classList.remove("hidden");
     showToast("识别失败，请换一张更清晰的照片");
+  }
+}
+
+async function fillMissingReadings() {
+  const rows = $$(".result-row");
+  if (!rows.length) return;
+  $("#ocrStatus").textContent = "正在自动生成日语读法";
+  try {
+    await getTokenizer();
+    for (const row of rows) {
+      const japaneseInput = row.querySelector(".result-japanese");
+      const readingInput = row.querySelector(".result-reading");
+      if (!readingInput.value.trim() && japaneseInput.value.trim()) {
+        readingInput.value = await generateReading(japaneseInput.value);
+      }
+    }
+    showToast("已自动生成读法，请逐行校对");
+  } catch (error) {
+    console.error(error);
+    showToast("照片文字已识别；读法词典加载失败，可手动填写");
   }
 }
 
@@ -431,11 +517,12 @@ function parseOcrText(text) {
 async function importScanResults() {
   const rows = $$(".result-row").map(row => ({
     japanese: row.querySelector(".result-japanese").value.trim(),
+    reading: row.querySelector(".result-reading").value.trim(),
     meaning: row.querySelector(".result-meaning").value.trim()
   })).filter(row => row.japanese && row.meaning);
   const existing = new Set(sharedWords.map(word => `${word.japanese}|${word.meaning}`));
   const added = rows.filter(row => !existing.has(`${row.japanese}|${row.meaning}`)).map((row, index) => ({
-    ...row, reading: "", defaultPriority: 3, id: crypto.randomUUID(),
+    ...row, defaultPriority: 3, id: crypto.randomUUID(),
     createdAt: Date.now() + index, updatedAt: Date.now() + index
   }));
   if (!added.length) return showToast("没有可加入的新单词");
@@ -450,6 +537,129 @@ async function importScanResults() {
   }
   navigate("words");
   showToast(`已加入 ${added.length} 个公共单词`);
+}
+
+function openPhotoEditor(file) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    const image = new Image();
+    image.onload = () => {
+      photoImage = image;
+      photoRotation = 0;
+      cropRect = { x: .05, y: .05, width: .9, height: .9 };
+      $("#brightnessRange").value = "100";
+      $("#contrastRange").value = "100";
+      $("#grayscaleInput").checked = false;
+      updateFilterLabels();
+      renderPhotoCanvas();
+      $("#scanDialog").close();
+      $("#photoEditorDialog").showModal();
+    };
+    image.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function renderPhotoCanvas() {
+  if (!photoImage) return;
+  const canvas = $("#photoCanvas");
+  const rotated = Math.abs(photoRotation % 180) === 90;
+  const sourceWidth = rotated ? photoImage.height : photoImage.width;
+  const sourceHeight = rotated ? photoImage.width : photoImage.height;
+  const scale = Math.min(1, 1400 / Math.max(sourceWidth, sourceHeight));
+  canvas.width = Math.round(sourceWidth * scale);
+  canvas.height = Math.round(sourceHeight * scale);
+  const context = canvas.getContext("2d");
+  context.save();
+  context.clearRect(0, 0, canvas.width, canvas.height);
+  context.filter = `brightness(${$("#brightnessRange").value}%) contrast(${$("#contrastRange").value}%) grayscale(${$("#grayscaleInput").checked ? 100 : 0}%)`;
+  context.translate(canvas.width / 2, canvas.height / 2);
+  context.rotate(photoRotation * Math.PI / 180);
+  const drawWidth = photoImage.width * scale;
+  const drawHeight = photoImage.height * scale;
+  context.drawImage(photoImage, -drawWidth / 2, -drawHeight / 2, drawWidth, drawHeight);
+  context.restore();
+  requestAnimationFrame(updateCropOverlay);
+}
+
+function updateCropOverlay() {
+  const canvas = $("#photoCanvas");
+  const overlay = $("#cropOverlay");
+  const stageRect = $("#editorStage").getBoundingClientRect();
+  const canvasRect = canvas.getBoundingClientRect();
+  overlay.style.left = `${canvasRect.left - stageRect.left + cropRect.x * canvasRect.width}px`;
+  overlay.style.top = `${canvasRect.top - stageRect.top + cropRect.y * canvasRect.height}px`;
+  overlay.style.width = `${cropRect.width * canvasRect.width}px`;
+  overlay.style.height = `${cropRect.height * canvasRect.height}px`;
+}
+
+function beginCropDrag(event) {
+  activeCropHandle = event.target.dataset.handle || "";
+  event.target.setPointerCapture?.(event.pointerId);
+}
+
+function moveCropHandle(event) {
+  if (!activeCropHandle) return;
+  const canvasRect = $("#photoCanvas").getBoundingClientRect();
+  const x = Math.max(0, Math.min(1, (event.clientX - canvasRect.left) / canvasRect.width));
+  const y = Math.max(0, Math.min(1, (event.clientY - canvasRect.top) / canvasRect.height));
+  const min = .08;
+  const right = cropRect.x + cropRect.width;
+  const bottom = cropRect.y + cropRect.height;
+  if (activeCropHandle.includes("w")) {
+    cropRect.x = Math.min(x, right - min);
+    cropRect.width = right - cropRect.x;
+  }
+  if (activeCropHandle.includes("e")) cropRect.width = Math.max(min, x - cropRect.x);
+  if (activeCropHandle.includes("n")) {
+    cropRect.y = Math.min(y, bottom - min);
+    cropRect.height = bottom - cropRect.y;
+  }
+  if (activeCropHandle.includes("s")) cropRect.height = Math.max(min, y - cropRect.y);
+  cropRect.width = Math.min(cropRect.width, 1 - cropRect.x);
+  cropRect.height = Math.min(cropRect.height, 1 - cropRect.y);
+  updateCropOverlay();
+}
+
+function endCropDrag() {
+  activeCropHandle = "";
+}
+
+function updateFilterLabels() {
+  $("#brightnessValue").textContent = `${$("#brightnessRange").value}%`;
+  $("#contrastValue").textContent = `${$("#contrastRange").value}%`;
+}
+
+function rotatePhoto(delta) {
+  photoRotation = (photoRotation + delta + 360) % 360;
+  cropRect = { x: .05, y: .05, width: .9, height: .9 };
+  renderPhotoCanvas();
+}
+
+function resetPhotoEditor() {
+  photoRotation = 0;
+  cropRect = { x: .05, y: .05, width: .9, height: .9 };
+  $("#brightnessRange").value = "100";
+  $("#contrastRange").value = "100";
+  $("#grayscaleInput").checked = false;
+  updateFilterLabels();
+  renderPhotoCanvas();
+}
+
+async function confirmPhotoEdit() {
+  const source = $("#photoCanvas");
+  const sx = Math.round(cropRect.x * source.width);
+  const sy = Math.round(cropRect.y * source.height);
+  const sw = Math.max(1, Math.round(cropRect.width * source.width));
+  const sh = Math.max(1, Math.round(cropRect.height * source.height));
+  const output = document.createElement("canvas");
+  output.width = sw;
+  output.height = sh;
+  output.getContext("2d").drawImage(source, sx, sy, sw, sh, 0, 0, sw, sh);
+  const blob = await new Promise(resolve => output.toBlob(resolve, "image/jpeg", .92));
+  $("#photoEditorDialog").close();
+  $("#scanDialog").showModal();
+  await recognizePhoto(blob);
 }
 
 function exportData() {
@@ -663,6 +873,7 @@ function bindEvents() {
     renderAll();
   });
   $("#wordForm").addEventListener("submit", submitWord);
+  $("#suggestReading").addEventListener("click", suggestReadingForForm);
   $("#deleteWord").addEventListener("click", deleteCurrentWord);
   $("#saveProgress").addEventListener("click", savePersonalProgress);
   $("#editSharedWord").addEventListener("click", () => {
@@ -691,9 +902,9 @@ function bindEvents() {
   $("#restartStudy").addEventListener("click", () => startStudy(true));
   $("#photoInput").addEventListener("change", event => {
     const [file] = event.target.files;
-    if (file) recognizePhoto(file);
+    if (file) openPhotoEditor(file);
   });
-  $("#loadSample").addEventListener("click", () => setResultRows(sampleWords.map(({ japanese, meaning }) => ({ japanese, meaning }))));
+  $("#loadSample").addEventListener("click", () => setResultRows(sampleWords.map(({ japanese, meaning, reading }) => ({ japanese, meaning, reading }))));
   $("#addResultRow").addEventListener("click", () => {
     $("#resultTable").insertAdjacentHTML("beforeend", resultRow());
     updateResultCount();
@@ -703,7 +914,32 @@ function bindEvents() {
     event.target.closest(".result-row").remove();
     updateResultCount();
   });
+  $("#resultTable").addEventListener("change", async event => {
+    if (!event.target.classList.contains("result-japanese")) return;
+    const row = event.target.closest(".result-row");
+    const readingInput = row.querySelector(".result-reading");
+    if (!readingInput.value.trim()) {
+      try {
+        readingInput.value = await generateReading(event.target.value);
+      } catch {}
+    }
+  });
   $("#importResults").addEventListener("click", importScanResults);
+  $("#rotateLeft").addEventListener("click", () => rotatePhoto(-90));
+  $("#rotateRight").addEventListener("click", () => rotatePhoto(90));
+  $("#resetPhoto").addEventListener("click", resetPhotoEditor);
+  $("#brightnessRange").addEventListener("input", () => { updateFilterLabels(); renderPhotoCanvas(); });
+  $("#contrastRange").addEventListener("input", () => { updateFilterLabels(); renderPhotoCanvas(); });
+  $("#grayscaleInput").addEventListener("change", renderPhotoCanvas);
+  $("#confirmPhotoEdit").addEventListener("click", confirmPhotoEdit);
+  $("#cancelPhotoEdit").addEventListener("click", () => {
+    $("#photoEditorDialog").close();
+    $("#scanDialog").showModal();
+  });
+  $$(".crop-handle").forEach(handle => handle.addEventListener("pointerdown", beginCropDrag));
+  window.addEventListener("pointermove", moveCropHandle);
+  window.addEventListener("pointerup", endCropDrag);
+  window.addEventListener("resize", updateCropOverlay);
   $("#exportData").addEventListener("click", exportData);
   $("#importData").addEventListener("change", event => {
     const [file] = event.target.files;

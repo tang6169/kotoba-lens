@@ -169,11 +169,16 @@
     <form method="dialog" id="wordForm">
       <div class="dialog-header">
         <div><p class="eyebrow">SHARED WORD</p><h2 id="wordDialogTitle">公共单词</h2></div>
-        <button class="close-button" value="cancel" aria-label="关闭">×</button>
+        <button class="close-button" type="button" data-close="wordDialog" aria-label="关闭">×</button>
       </div>
       <input type="hidden" id="wordId">
       <label>日语单词<input id="japaneseInput" required placeholder="例如：安全靴"></label>
-      <label>读法（假名）<input id="readingInput" placeholder="例如：あんぜんぐつ"></label>
+      <label>读法（假名）
+        <span class="reading-input-row">
+          <input id="readingInput" placeholder="例如：あんぜんぐつ">
+          <button class="mini-button" id="suggestReading" type="button">自动生成</button>
+        </span>
+      </label>
       <label>中文意思<input id="meaningInput" required placeholder="例如：安全鞋"></label>
       <fieldset><legend>默认学习级别</legend><div class="priority-picker">
         <label><input type="radio" name="priority" value="1"><span>普通</span></label>
@@ -226,9 +231,40 @@
     </div>
   </dialog>
 
+  <dialog id="photoEditorDialog" class="photo-editor-dialog">
+    <div class="dialog-header">
+      <div><p class="eyebrow">PHOTO EDITOR</p><h2>调整照片</h2></div>
+      <button class="close-button" id="cancelPhotoEdit" aria-label="关闭">×</button>
+    </div>
+    <p class="scan-note">拖动四个橙色控制点，只保留需要识别的区域。也可以旋转和增强文字。</p>
+    <div class="editor-stage" id="editorStage">
+      <canvas id="photoCanvas"></canvas>
+      <div class="crop-overlay" id="cropOverlay">
+        <span class="crop-handle nw" data-handle="nw"></span>
+        <span class="crop-handle ne" data-handle="ne"></span>
+        <span class="crop-handle sw" data-handle="sw"></span>
+        <span class="crop-handle se" data-handle="se"></span>
+      </div>
+    </div>
+    <div class="editor-tools">
+      <button class="secondary-button" id="rotateLeft" type="button">↶ 左转</button>
+      <button class="secondary-button" id="rotateRight" type="button">↷ 右转</button>
+      <button class="secondary-button" id="resetPhoto" type="button">重置</button>
+    </div>
+    <label class="range-label">亮度 <span id="brightnessValue">100%</span>
+      <input id="brightnessRange" type="range" min="60" max="160" value="100">
+    </label>
+    <label class="range-label">对比度 <span id="contrastValue">100%</span>
+      <input id="contrastRange" type="range" min="60" max="200" value="100">
+    </label>
+    <label class="master-switch"><input id="grayscaleInput" type="checkbox"><span>黑白模式（表格文字通常更清楚）</span></label>
+    <button class="primary-button full-width" id="confirmPhotoEdit">使用裁剪后的照片识别</button>
+  </dialog>
+
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="./config.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/kuromoji@0.1.2/build/kuromoji.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <script src="./app.js"></script>
 </body>
