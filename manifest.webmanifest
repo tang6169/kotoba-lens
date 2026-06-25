@@ -1,0 +1,19 @@
+{
+  "name": "言葉拾い · 多人日语学习",
+  "short_name": "言葉拾い",
+  "description": "多人共享词库、个人学习进度与拍照取词",
+  "lang": "zh-CN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f8f3e8",
+  "theme_color": "#f46f45",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

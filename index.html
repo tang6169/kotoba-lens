@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f46f45">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="言葉拾い">
+  <meta name="description" content="多人共享词库、个人学习进度与拍照取词的日语学习应用">
+  <title>言葉拾い · 多人日语学习</title>
+  <link rel="apple-touch-icon" href="./icon.svg">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">KOTOBA LENS</p>
+        <h1>言葉拾い <span>ことばひろい</span></h1>
+      </div>
+      <button class="profile-button" id="profileButton" aria-label="用户和同步设置">
+        <span id="profileAvatar">游</span>
+        <i id="syncDot"></i>
+      </button>
+    </header>
+
+    <main>
+      <section class="screen active" id="homeScreen" aria-labelledby="homeTitle">
+        <div class="welcome-strip">
+          <div>
+            <small id="accountMode">游客模式 · 进度保存在本机</small>
+            <strong>你好，<span id="displayName">学习者</span></strong>
+          </div>
+          <button class="text-button" id="syncNowButton">同步</button>
+        </div>
+
+        <div class="hero">
+          <div>
+            <p class="hero-kicker">大家共用词库，各自记录进度</p>
+            <h2 id="homeTitle"><span id="todayCount">0</span> 个词<br>等你复习</h2>
+          </div>
+          <div class="sun-stamp" aria-hidden="true">あ</div>
+        </div>
+
+        <div class="stats-grid">
+          <article class="stat-card coral"><span>公共词库</span><strong id="totalCount">0</strong><small>WORDS</small></article>
+          <article class="stat-card yellow"><span>我的重点</span><strong id="urgentCount">0</strong><small>FOCUS</small></article>
+          <article class="stat-card mint"><span>我已掌握</span><strong id="masteredCount">0</strong><small>DONE</small></article>
+        </div>
+
+        <div class="section-heading"><div><p class="eyebrow">QUICK START</p><h3>快速开始</h3></div></div>
+        <div class="action-grid">
+          <button class="action-card camera-card admin-only" data-action="scan">
+            <span class="action-icon">⌁</span><span><b>拍照取词</b><small>管理员批量加入公共词库</small></span><i>→</i>
+          </button>
+          <button class="action-card admin-only" data-action="add">
+            <span class="action-icon">＋</span><span><b>添加公共单词</b><small>所有学习者都能看到</small></span><i>→</i>
+          </button>
+          <button class="action-card" data-action="study">
+            <span class="action-icon">↻</span><span><b>优先复习</b><small>按我的优先级安排</small></span><i>→</i>
+          </button>
+        </div>
+
+        <div class="section-heading">
+          <div><p class="eyebrow">TODAY'S FOCUS</p><h3>我的今日重点</h3></div>
+          <button class="text-button" data-nav="words">查看全部</button>
+        </div>
+        <div class="focus-list" id="focusList"></div>
+      </section>
+
+      <section class="screen" id="wordsScreen" aria-labelledby="wordsTitle">
+        <div class="page-title">
+          <div><p class="eyebrow">SHARED COLLECTION</p><h2 id="wordsTitle">公共词库</h2></div>
+          <button class="round-add admin-only" data-action="add" aria-label="添加公共单词">＋</button>
+        </div>
+        <p class="library-note">单词内容由管理员统一维护；优先级和掌握状态只属于你。</p>
+        <label class="search-box"><span>⌕</span><input id="searchInput" type="search" placeholder="搜索日语、读音或中文"></label>
+        <div class="filter-row" id="filterRow">
+          <button class="chip active" data-filter="all">全部</button>
+          <button class="chip" data-filter="3">最优先</button>
+          <button class="chip" data-filter="2">重点</button>
+          <button class="chip" data-filter="mastered">已掌握</button>
+        </div>
+        <div class="word-list" id="wordList"></div>
+        <div class="empty-state hidden" id="emptyState"><span>々</span><h3>还没有找到单词</h3><p>换个关键词试试。</p></div>
+      </section>
+
+      <section class="screen" id="studyScreen" aria-labelledby="studyTitle">
+        <div class="page-title study-heading">
+          <div><p class="eyebrow">FOCUS SESSION</p><h2 id="studyTitle">个人复习</h2></div>
+          <span class="study-progress" id="studyProgress">0 / 0</span>
+        </div>
+        <div class="study-empty hidden" id="studyEmpty">
+          <span>◎</span><h3>今天的词都看完了</h3><p>可以重新开始，或请管理员添加新单词。</p>
+          <button class="primary-button" id="restartStudy">重新开始</button>
+        </div>
+        <div id="studyArea">
+          <div class="flashcard" id="flashcard">
+            <div class="priority-ribbon" id="studyPriority">最优先</div>
+            <button class="speak-button" id="studySpeak" aria-label="朗读">♪</button>
+            <div class="flashcard-content">
+              <p class="reading" id="studyReading"></p><h3 id="studyJapanese"></h3>
+              <div class="meaning hidden" id="studyMeaning"></div>
+            </div>
+            <p class="tap-hint" id="tapHint">轻点卡片查看中文</p>
+          </div>
+          <div class="study-actions">
+            <button class="study-button retry" data-result="retry"><span>↺</span>再看看</button>
+            <button class="study-button know" data-result="know"><span>✓</span>认识了</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="screen" id="membersScreen" aria-labelledby="membersTitle">
+        <div class="page-title">
+          <div><p class="eyebrow">LEARNERS</p><h2 id="membersTitle">学习伙伴</h2></div>
+        </div>
+        <div class="community-card">
+          <span>共学</span>
+          <div><strong id="memberCount">1</strong><small>位学习者使用这套词库</small></div>
+        </div>
+        <div class="member-list" id="memberList"></div>
+        <p class="privacy-note">这里只显示昵称和学习数量，不公开邮箱及具体学习记录。</p>
+      </section>
+    </main>
+
+    <nav class="bottom-nav" aria-label="主要导航">
+      <button class="nav-item active" data-nav="home"><span>⌂</span><small>首页</small></button>
+      <button class="nav-item" data-nav="words"><span>▤</span><small>词库</small></button>
+      <button class="scan-nav admin-only" data-action="scan" aria-label="拍照取词"><span>⌁</span></button>
+      <button class="nav-item" data-nav="study"><span>◇</span><small>复习</small></button>
+      <button class="nav-item" data-nav="members"><span>♧</span><small>伙伴</small></button>
+    </nav>
+  </div>
+
+  <dialog id="profileDialog">
+    <div class="dialog-header">
+      <div><p class="eyebrow">MY ACCOUNT</p><h2>用户与同步</h2></div>
+      <button class="close-button" data-close="profileDialog" aria-label="关闭">×</button>
+    </div>
+    <div class="account-card">
+      <span class="large-avatar" id="dialogAvatar">游</span>
+      <div><strong id="dialogName">学习者</strong><small id="dialogMode">游客 · 本机保存</small></div>
+    </div>
+    <label class="simple-label">我的昵称<input id="nameInput" maxlength="20" placeholder="例如：小王"></label>
+    <button class="primary-button full-width" id="saveName">保存昵称</button>
+    <div class="cloud-panel">
+      <p class="eyebrow">FREE CLOUD SYNC</p>
+      <h3>免费云同步</h3>
+      <p id="cloudDescription">配置免费 Supabase 后，可以让多人共享词库，并在不同设备同步个人进度。</p>
+      <div id="signedOutPanel">
+        <label class="simple-label">邮箱<input id="emailInput" type="email" autocomplete="email" placeholder="name@example.com"></label>
+        <button class="secondary-button full-width" id="sendLoginLink">发送登录链接</button>
+      </div>
+      <div id="signedInPanel" class="hidden">
+        <p class="signed-in-text">已登录：<strong id="userEmail"></strong></p>
+        <button class="secondary-button full-width" id="signOutButton">退出云同步</button>
+      </div>
+    </div>
+    <div class="data-actions">
+      <button class="secondary-button" id="exportData">导出个人备份</button>
+      <label class="secondary-button file-button">导入个人备份<input id="importData" type="file" accept=".json,application/json"></label>
+    </div>
+  </dialog>
+
+  <dialog id="wordDialog">
+    <form method="dialog" id="wordForm">
+      <div class="dialog-header">
+        <div><p class="eyebrow">SHARED WORD</p><h2 id="wordDialogTitle">公共单词</h2></div>
+        <button class="close-button" value="cancel" aria-label="关闭">×</button>
+      </div>
+      <input type="hidden" id="wordId">
+      <label>日语单词<input id="japaneseInput" required placeholder="例如：安全靴"></label>
+      <label>读法（假名）<input id="readingInput" placeholder="例如：あんぜんぐつ"></label>
+      <label>中文意思<input id="meaningInput" required placeholder="例如：安全鞋"></label>
+      <fieldset><legend>默认学习级别</legend><div class="priority-picker">
+        <label><input type="radio" name="priority" value="1"><span>普通</span></label>
+        <label><input type="radio" name="priority" value="2"><span>重点</span></label>
+        <label><input type="radio" name="priority" value="3" checked><span>最优先</span></label>
+      </div></fieldset>
+      <div class="dialog-actions">
+        <button class="danger-text hidden" type="button" id="deleteWord">删除公共单词</button>
+        <button class="primary-button" type="submit">保存</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="progressDialog">
+    <div class="dialog-header">
+      <div><p class="eyebrow">MY SETTINGS</p><h2>我的学习设置</h2></div>
+      <button class="close-button" data-close="progressDialog" aria-label="关闭">×</button>
+    </div>
+    <div class="preview-word"><small id="progressReading"></small><strong id="progressJapanese"></strong><span id="progressMeaning"></span></div>
+    <fieldset><legend>我的优先学习级别</legend><div class="priority-picker">
+      <label><input type="radio" name="personalPriority" value="1"><span>普通</span></label>
+      <label><input type="radio" name="personalPriority" value="2"><span>重点</span></label>
+      <label><input type="radio" name="personalPriority" value="3"><span>最优先</span></label>
+    </div></fieldset>
+    <label class="master-switch"><input id="masteredInput" type="checkbox"><span>我已经掌握这个词</span></label>
+    <button class="primary-button full-width" id="saveProgress">保存个人设置</button>
+    <button class="text-button admin-only edit-shared-button" id="editSharedWord">管理员：编辑公共单词</button>
+  </dialog>
+
+  <dialog id="scanDialog" class="scan-dialog">
+    <div class="dialog-header">
+      <div><p class="eyebrow">PHOTO TO WORDS</p><h2>从照片提取</h2></div>
+      <button class="close-button" data-close="scanDialog" aria-label="关闭">×</button>
+    </div>
+    <div class="scan-upload" id="scanUpload">
+      <span class="scan-illustration">▦</span><h3>拍摄单词表或选择照片</h3>
+      <p>推荐左侧日语、右侧中文，每行一组。识别后可以逐行校对。</p>
+      <label class="primary-button file-button">拍照 / 选择图片<input id="photoInput" type="file" accept="image/*" capture="environment"></label>
+      <button class="secondary-button" id="loadSample" type="button">载入样图示例</button>
+    </div>
+    <div class="scan-processing hidden" id="scanProcessing">
+      <div class="spinner"></div><h3>正在识别图片…</h3><p id="ocrStatus">准备识别模型</p>
+      <progress id="ocrProgress" max="1" value="0"></progress>
+    </div>
+    <div class="scan-results hidden" id="scanResults">
+      <div class="scan-summary"><div><p class="eyebrow">CHECK BEFORE SAVE</p><h3>识别到 <span id="resultCount">0</span> 组词</h3></div><button class="text-button" id="addResultRow">＋ 添加一行</button></div>
+      <p class="scan-note">请校对结果；这些词将加入公共词库。</p>
+      <div class="result-table" id="resultTable"></div>
+      <button class="primary-button full-width" id="importResults">确认并加入公共词库</button>
+    </div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="./config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
